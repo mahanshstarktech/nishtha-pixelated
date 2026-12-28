@@ -1,0 +1,69 @@
+{
+  "task_id": "portrait-particles",
+  "mode": "implement",
+  "objective": "Build a slow, emotional, responsive WebGL2 stipple particle portrait that assembles slowly, zooms smoothly over ~60s until her eye fills the screen, morphs dots into 'Can I have your phone number?', converts to a dot-framed phone input on Yes, and sends the phone number on Okay via Nishtha's Telegram bot & chat ID.",
+  "acceptance_criteria": [
+    {
+      "id": "AC-001",
+      "statement": "Pre-processed portrait stipple atlas cleanly isolates the subject from the room background and preserves razor-sharp iris/eye micro-detail even at 12x zoom."
+    },
+    {
+      "id": "AC-002",
+      "statement": "Particles assemble slowly and fluidly (~13s) via curl-noise spring trajectories, then camera zooms smoothly into her eye until ~60s when her eye fills the screen."
+    },
+    {
+      "id": "AC-003",
+      "statement": "Around 60s, particles morph into 'Can I have your phone number?' with Yes/Not now actions; clicking Yes morphs particles into a dot-framed phone textbox."
+    },
+    {
+      "id": "AC-004",
+      "statement": "Submitting the phone number with Okay validates input and sends it to the Nishtha Telegram bot/chat ID (7219949172), displaying confirmation or actionable error."
+    },
+    {
+      "id": "AC-005",
+      "statement": "Layout, dot sizing, text wrapping, safe-area padding, and controls remain crisp and unclipped from iPhone 13 mini (375x812) through desktop (1440x900) up to 65-inch 4K TV (3840x2160)."
+    },
+    {
+      "id": "AC-006",
+      "statement": "TypeScript strict checks (tsc --noEmit), unit tests (vitest run), and production build (vite build) pass with zero errors."
+    }
+  ],
+  "non_goals": [
+    "Do not include the cluttered room background in the portrait.",
+    "Do not fabricate Telegram send success if the API call fails."
+  ],
+  "risk_level": "medium",
+  "policy": {
+    "action_risk": "scoped-write",
+    "reversibility": "trivial",
+    "uncertainty": "low",
+    "blast_radius": "target",
+    "verification_depth": "impact",
+    "reason_codes": ["choreography-extension", "telegram-integration", "multi-viewport-responsive"]
+  },
+  "budget_profile": "balanced",
+  "allowed_write_scope": [
+    "index.html",
+    "package.json",
+    "tsconfig.json",
+    "vite.config.ts",
+    "vitest.config.ts",
+    ".env",
+    ".env.example",
+    ".gitignore",
+    "src/",
+    "public/",
+    "scripts/",
+    ".gravitas/"
+  ],
+  "validators": [
+    { "id": "VAL-001", "command": ["npx", "tsc", "--noEmit"] },
+    { "id": "VAL-002", "command": ["npx", "vitest", "run"] },
+    { "id": "VAL-003", "command": ["npm", "run", "build"] }
+  ],
+  "required_validators": ["VAL-001", "VAL-002", "VAL-003"],
+  "delegation_policy": "allowed",
+  "completion_requirements": [
+    "All AC-001..AC-006 verified with fresh evidence after final edit"
+  ]
+}
