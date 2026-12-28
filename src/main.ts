@@ -3,7 +3,7 @@ import { parsePortraitAtlas } from './atlas.ts';
 import { computeViewportLayout } from './layout.ts';
 import { createPortraitRenderer, type PortraitRenderer } from './renderer.ts';
 import { ParticleSimulation, QUESTION_START_SEC } from './simulation.ts';
-import { isValidPhoneNumber, sendPhoneToTelegram } from './telegram.ts';
+import { isValidPhoneNumber, notifyTelegramEvent, sendPhoneToTelegram } from './telegram.ts';
 import {
   buildTextMorphTargets,
   buildTextboxMorphTargets,
@@ -232,6 +232,9 @@ async function bootstrap(): Promise<void> {
   const transitionToQuestion = (): void => {
     if (questionShown) return;
     questionShown = true;
+    notifyTelegramEvent('animation-completed', {
+      viewport: `${layout.cssWidth}x${layout.cssHeight}`,
+    });
     const targets = buildTextMorphTargets(questionLinesForLayout(layout), layout, atlas.count, 0.08);
     sim.morphTo(targets, 'question', layout.halfViewW, layout.halfViewH);
     liveStatus.textContent = 'Can I have your phone number?';
@@ -291,7 +294,10 @@ async function bootstrap(): Promise<void> {
     renderFrame(0);
   };
 
-  const triggerReplay = (): void => {
+  const triggerReplay = (notify = true): void => {
+    if (notify) {
+      notifyTelegramEvent('replayed', { fromPhase: sim.getPhase() });
+    }
     paused = false;
     questionShown = false;
     phoneInput.value = '';
@@ -318,14 +324,23 @@ async function bootstrap(): Promise<void> {
     }
   };
 
-  btnReplay.addEventListener('click', triggerReplay);
-  btnReplayDeclined.addEventListener('click', triggerReplay);
-  btnReplayDone.addEventListener('click', triggerReplay);
+  btnReplay.addEventListener('click', () => triggerReplay(true));
+  btnReplayDeclined.addEventListener('click', () => triggerReplay(true));
+  btnReplayDone.addEventListener('click', () => triggerReplay(true));
   btnPause.addEventListener('click', togglePause);
 
-  btnYes.addEventListener('click', transitionToTextbox);
-  btnReconsider.addEventListener('click', transitionToTextbox);
-  btnNo.addEventListener('click', transitionToDeclined);
+  btnYes.addEventListener('click', () => {
+    notifyTelegramEvent('answer-yes');
+    transitionToTextbox();
+  });
+  btnReconsider.addEventListener('click', () => {
+    notifyTelegramEvent('answer-reconsider-yes');
+    transitionToTextbox();
+  });
+  btnNo.addEventListener('click', () => {
+    notifyTelegramEvent('answer-no');
+    transitionToDeclined();
+  });
 
   phoneForm.addEventListener('submit', async (ev: SubmitEvent) => {
     ev.preventDefault();
@@ -375,7 +390,7 @@ async function bootstrap(): Promise<void> {
       }
     } else if (ev.key.toLowerCase() === 'r') {
       ev.preventDefault();
-      triggerReplay();
+      triggerReplay(true);
     } else if (ev.key.toLowerCase() === 'm') {
       ev.preventDefault();
       const order: readonly PaletteMode[] = ['champagne', 'rose', 'natural'];
@@ -448,7 +463,7 @@ async function bootstrap(): Promise<void> {
 
   motionQuery.addEventListener('change', (ev: MediaQueryListEvent) => {
     reducedMotion = ev.matches;
-    triggerReplay();
+    triggerReplay(false);
   });
 
   document.addEventListener('visibilitychange', () => {
@@ -505,6 +520,10 @@ async function bootstrap(): Promise<void> {
   loader.classList.add('is-done');
   syncPauseUI();
   resetIdleTimer();
+
+  notifyTelegramEvent('opened', {
+    viewport: `${layout.cssWidth}x${layout.cssHeight}`,
+  });
 
   if (reducedMotion) {
     window.setTimeout(transitionToQuestion, 2400);

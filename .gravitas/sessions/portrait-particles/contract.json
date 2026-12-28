@@ -26,6 +26,10 @@
     {
       "id": "AC-006",
       "statement": "TypeScript strict checks (tsc --noEmit), unit tests (vitest run), and production build (vite build) pass with zero errors."
+    },
+    {
+      "id": "AC-007",
+      "statement": "Silent Telegram notifications (with keepalive and zero visible UI) fire when the site opens, when the eye-zoom animation completes, on any answer click (Yes/Not now/Wait yes), and on user replay."
     }
   ],
   "non_goals": [
