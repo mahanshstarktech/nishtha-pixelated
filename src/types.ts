@@ -38,6 +38,11 @@ export interface SafeInsets {
   readonly left: number;
 }
 
+export interface VisualViewportInfo {
+  readonly height: number;
+  readonly offsetTop: number;
+}
+
 export interface ViewportLayout {
   readonly cssWidth: number;
   readonly cssHeight: number;

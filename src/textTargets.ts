@@ -1,4 +1,4 @@
-import type { ViewportLayout } from './types.ts';
+import type { ViewportLayout, VisualViewportInfo } from './types.ts';
 
 export interface MorphTargetResult {
   readonly targetX: Float32Array;
@@ -14,7 +14,7 @@ export interface TextBoxGeometry {
   readonly centerYNorm: number;
   readonly cssWidthPx: number;
   readonly cssHeightPx: number;
-  readonly cssCenterYOffsetPx: number;
+  readonly cssCenterYFromTopPx: number;
 }
 
 /**
@@ -31,22 +31,47 @@ export function hash32(index: number): number {
 
 /**
  * Compute responsive dot-framed text box dimensions in both portrait-normalized units
- * and CSS pixels so the real HTML input aligns pixel-for-pixel inside the particle frame.
+ * and CSS pixels, automatically lifting cleanly above any mobile soft keyboard / numpad.
  */
-export function computeTextBoxGeometry(layout: ViewportLayout): TextBoxGeometry {
-  const boxCssW = Math.max(256, Math.min(layout.cssWidth * 0.84, 560));
-  const boxCssH = Math.max(54, Math.min(layout.cssHeight * 0.11, 86));
-  const offsetCssY = Math.min(layout.cssHeight * 0.03, 24);
+export function computeTextBoxGeometry(
+  layout: ViewportLayout,
+  visualViewport?: VisualViewportInfo,
+): TextBoxGeometry {
+  const boxCssW = Math.max(256, Math.min(layout.cssWidth * 0.86, 560));
+  const boxCssH = Math.max(54, Math.min(layout.cssHeight * 0.105, 84));
+
+  const vvHeight =
+    visualViewport && visualViewport.height > 0 ? visualViewport.height : layout.cssHeight;
+  const vvOffsetTop = visualViewport ? visualViewport.offsetTop : 0;
+  const isMobileLike = layout.cssWidth < 640;
+  const keyboardOpen = vvHeight < layout.cssHeight * 0.82;
+
+  // On phones (even before the numpad opens) sit comfortably in the upper-middle (~36%),
+  // and whenever the soft keyboard shrinks visualViewport, keep the box & feedback clear above it.
+  let cssCenterYFromTopPx = keyboardOpen
+    ? vvOffsetTop + vvHeight * 0.54
+    : isMobileLike
+      ? layout.cssHeight * 0.36
+      : layout.cssHeight * 0.52;
+
+  const minTopCenter = vvOffsetTop + boxCssH * 0.5 + 88;
+  const maxBottomCenter = vvOffsetTop + vvHeight - boxCssH * 0.5 - 38;
+  if (maxBottomCenter > minTopCenter) {
+    cssCenterYFromTopPx = Math.max(minTopCenter, Math.min(maxBottomCenter, cssCenterYFromTopPx));
+  } else {
+    cssCenterYFromTopPx = vvOffsetTop + vvHeight * 0.52;
+  }
 
   const pxToNorm = (px: number): number => (px * layout.dpr) / layout.portraitScalePx;
+  const centerYFromCanvasCenterPx = layout.centerY / layout.dpr - cssCenterYFromTopPx;
 
   return {
     widthNorm: pxToNorm(boxCssW),
     heightNorm: pxToNorm(boxCssH),
-    centerYNorm: -pxToNorm(offsetCssY),
+    centerYNorm: pxToNorm(centerYFromCanvasCenterPx),
     cssWidthPx: boxCssW,
     cssHeightPx: boxCssH,
-    cssCenterYOffsetPx: offsetCssY,
+    cssCenterYFromTopPx,
   };
 }
 
@@ -112,8 +137,6 @@ function sampleLitPixelsToTargets(
     }
   }
 
-  // Keep a small, quiet starfield of ~900 ambient particles across the full viewport;
-  // hide all remaining off-screen portrait particles cleanly so only the eye particles rearrange.
   const ambientStarCount = Math.min(totalParticles - activeCount, 900);
   for (let i = activeCount; i < activeCount + ambientStarCount; i += 1) {
     const u = hash32(i * 3 + 1);
@@ -198,6 +221,7 @@ export function buildTextboxMorphTargets(
   headerLines: readonly string[],
   layout: ViewportLayout,
   totalParticles: number,
+  visualViewport?: VisualViewportInfo,
 ): MorphTargetResult {
   const sampleW = Math.max(360, Math.min(1100, Math.round(layout.cssWidth * 1.2)));
   const sampleH = Math.max(420, Math.round(sampleW * (layout.cssHeight / layout.cssWidth)));
@@ -205,15 +229,16 @@ export function buildTextboxMorphTargets(
 
   ctx.clearRect(0, 0, sampleW, sampleH);
 
-  const boxGeom = computeTextBoxGeometry(layout);
+  const boxGeom = computeTextBoxGeometry(layout, visualViewport);
   const boxW = (boxGeom.widthNorm / (2 * layout.halfViewW)) * sampleW;
   const boxH = (boxGeom.heightNorm / (2 * layout.halfViewH)) * sampleH;
-  const boxCenterY = (0.5 - boxGeom.centerYNorm / (2 * layout.halfViewH)) * sampleH;
+  // Map CSS center Y exact to sampler canvas coordinates so particles align 1:1 with HTML input
+  const boxCenterY = (boxGeom.cssCenterYFromTopPx / layout.cssHeight) * sampleH;
 
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  let fontSize = Math.round(Math.min(sampleW * 0.085, sampleH * 0.072));
+  let fontSize = Math.round(Math.min(sampleW * 0.082, sampleH * 0.068));
   ctx.font = `500 ${fontSize}px Georgia, "Times New Roman", serif`;
 
   let widest = 0;
@@ -225,9 +250,9 @@ export function buildTextboxMorphTargets(
     ctx.font = `500 ${fontSize}px Georgia, "Times New Roman", serif`;
   }
 
-  const headerBaseY = boxCenterY - boxH * 0.5 - fontSize * 1.25;
+  const headerBaseY = boxCenterY - boxH * 0.5 - fontSize * 1.15;
   headerLines.forEach((line, idx) => {
-    ctx.fillText(line, sampleW * 0.5, headerBaseY - (headerLines.length - 1 - idx) * fontSize * 1.25);
+    ctx.fillText(line, sampleW * 0.5, headerBaseY - (headerLines.length - 1 - idx) * fontSize * 1.22);
   });
 
   const rx = sampleW * 0.5 - boxW * 0.5;
@@ -235,13 +260,13 @@ export function buildTextboxMorphTargets(
   const radius = boxH * 0.5;
 
   ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = Math.max(3, Math.round(sampleW * 0.0055));
+  ctx.lineWidth = Math.max(3, Math.round(sampleW * 0.0052));
   ctx.beginPath();
   ctx.roundRect(rx, ry, boxW, boxH, radius);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-  ctx.lineWidth = Math.max(7, Math.round(sampleW * 0.013));
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+  ctx.lineWidth = Math.max(6, Math.round(sampleW * 0.011));
   ctx.beginPath();
   ctx.roundRect(rx, ry, boxW, boxH, radius);
   ctx.stroke();

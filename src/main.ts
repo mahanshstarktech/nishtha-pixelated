@@ -65,7 +65,6 @@ async function bootstrap(): Promise<void> {
 
   const textboxOverlay = getElement('textbox-overlay', HTMLElement);
   const phoneForm = getElement('phone-form', HTMLFormElement);
-  const dotInputFrame = getElement('dot-input-frame', HTMLElement);
   const phoneInput = getElement('phone-input', HTMLInputElement);
   const btnOkay = getElement('btn-okay', HTMLButtonElement);
   const phoneFeedback = getElement('phone-feedback', HTMLElement);
@@ -100,11 +99,18 @@ async function bootstrap(): Promise<void> {
   const sim = new ParticleSimulation(atlas, reducedMotion, layout.maxEyeZoom);
   const renderer: PortraitRenderer = createPortraitRenderer(canvas, atlas);
 
+  const getVisualViewport = () => {
+    const vv = window.visualViewport;
+    return vv
+      ? { height: vv.height, offsetTop: vv.offsetTop }
+      : { height: window.innerHeight, offsetTop: 0 };
+  };
+
   const syncDotBoxCss = (): void => {
-    const geom = computeTextBoxGeometry(layout);
-    dotInputFrame.style.setProperty('--box-w', `${geom.cssWidthPx}px`);
-    dotInputFrame.style.setProperty('--box-h', `${geom.cssHeightPx}px`);
-    dotInputFrame.style.setProperty('--box-offset-y', `${geom.cssCenterYOffsetPx}px`);
+    const geom = computeTextBoxGeometry(layout, getVisualViewport());
+    phoneForm.style.setProperty('--box-w', `${geom.cssWidthPx}px`);
+    phoneForm.style.setProperty('--box-h', `${geom.cssHeightPx}px`);
+    phoneForm.style.setProperty('--box-center-y', `${geom.cssCenterYFromTopPx}px`);
   };
 
   const applyLayout = (): void => {
@@ -238,7 +244,12 @@ async function bootstrap(): Promise<void> {
 
   const transitionToTextbox = (): void => {
     syncDotBoxCss();
-    const targets = buildTextboxMorphTargets(['Your phone number'], layout, atlas.count);
+    const targets = buildTextboxMorphTargets(
+      ['Your phone number'],
+      layout,
+      atlas.count,
+      getVisualViewport(),
+    );
     sim.morphTo(targets, 'textbox', layout.halfViewW, layout.halfViewH);
     phoneFeedback.textContent = '';
     liveStatus.textContent = 'Enter your phone number';
@@ -385,7 +396,13 @@ async function bootstrap(): Promise<void> {
       const t = buildTextMorphTargets(questionLinesForLayout(layout), layout, atlas.count, 0.08);
       sim.morphTo(t, 'question', layout.halfViewW, layout.halfViewH);
     } else if (phase === 'textbox') {
-      const t = buildTextboxMorphTargets(['Your phone number'], layout, atlas.count);
+      syncDotBoxCss();
+      const t = buildTextboxMorphTargets(
+        ['Your phone number'],
+        layout,
+        atlas.count,
+        getVisualViewport(),
+      );
       sim.morphTo(t, 'textbox', layout.halfViewW, layout.halfViewH);
     } else if (phase === 'declined') {
       const t = buildTextMorphTargets(['Maybe another time ✨'], layout, atlas.count, 0.06);
@@ -407,6 +424,26 @@ async function bootstrap(): Promise<void> {
     applyLayout();
     refreshMorphTargetsOnResize();
     renderFrame(0);
+  });
+
+  window.visualViewport?.addEventListener('resize', () => {
+    if (sim.getPhase() === 'textbox') {
+      syncDotBoxCss();
+      const t = buildTextboxMorphTargets(
+        ['Your phone number'],
+        layout,
+        atlas.count,
+        getVisualViewport(),
+      );
+      sim.morphTo(t, 'textbox', layout.halfViewW, layout.halfViewH);
+      renderFrame(0);
+    }
+  });
+
+  window.visualViewport?.addEventListener('scroll', () => {
+    if (sim.getPhase() === 'textbox') {
+      syncDotBoxCss();
+    }
   });
 
   motionQuery.addEventListener('change', (ev: MediaQueryListEvent) => {

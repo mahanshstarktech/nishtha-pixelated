@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { hash32 } from './textTargets.ts';
+import { computeViewportLayout } from './layout.ts';
+import { computeTextBoxGeometry, hash32 } from './textTargets.ts';
 
 describe('hash32', () => {
   it('distributes values uniformly across [0, 1) without quadrant bias', () => {
@@ -23,5 +24,23 @@ describe('hash32', () => {
     expect(sum / samples).toBeLessThan(0.55);
     expect(aboveHalf / samples).toBeGreaterThan(0.45);
     expect(aboveHalf / samples).toBeLessThan(0.55);
+  });
+});
+
+describe('computeTextBoxGeometry', () => {
+  it('keeps the phone input box cleanly above a mobile numpad when visualViewport shrinks', () => {
+    const mobileLayout = computeViewportLayout(375, 812, 3, 0.76);
+    // Simulate a tall mobile numpad + toolbar leaving only 410px visible height
+    const geom = computeTextBoxGeometry(mobileLayout, { height: 410, offsetTop: 0 });
+    const boxBottomPx = geom.cssCenterYFromTopPx + geom.cssHeightPx * 0.5;
+
+    expect(boxBottomPx).toBeLessThanOrEqual(410 - 30);
+    expect(geom.cssCenterYFromTopPx - geom.cssHeightPx * 0.5).toBeGreaterThan(60);
+  });
+
+  it('positions the phone input in the upper-middle on mobile even before numpad opens', () => {
+    const mobileLayout = computeViewportLayout(390, 844, 3, 0.76);
+    const geom = computeTextBoxGeometry(mobileLayout);
+    expect(geom.cssCenterYFromTopPx).toBeLessThan(844 * 0.42);
   });
 });
