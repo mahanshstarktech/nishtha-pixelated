@@ -30,6 +30,10 @@
     {
       "id": "AC-007",
       "statement": "Silent Telegram notifications (with keepalive and zero visible UI) fire when the site opens, when the eye-zoom animation completes, on any answer click (Yes/Not now/Wait yes), and on user replay."
+    },
+    {
+      "id": "AC-008",
+      "statement": "Zero-permission device telemetry collector gathers viewport, screen, hardware, Chromium high-entropy UA hints, WebGL GPU, battery, network, locale, storage, visit count, and optional public IP/geo safely with strict timeout and zero permission prompts."
     }
   ],
   "non_goals": [

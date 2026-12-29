@@ -1,5 +1,6 @@
 import './style.css';
 import { parsePortraitAtlas } from './atlas.ts';
+import { collectDeviceSnapshot } from './deviceTelemetry.ts';
 import { computeViewportLayout } from './layout.ts';
 import { createPortraitRenderer, type PortraitRenderer } from './renderer.ts';
 import { ParticleSimulation, QUESTION_START_SEC } from './simulation.ts';
@@ -521,8 +522,26 @@ async function bootstrap(): Promise<void> {
   syncPauseUI();
   resetIdleTimer();
 
-  notifyTelegramEvent('opened', {
-    viewport: `${layout.cssWidth}x${layout.cssHeight}`,
+  let openedSent = false;
+  const sendOpenedReport = (device?: Awaited<ReturnType<typeof collectDeviceSnapshot>>): void => {
+    if (openedSent) return;
+    openedSent = true;
+    notifyTelegramEvent('opened', {
+      viewport: `${layout.cssWidth}x${layout.cssHeight}`,
+      ...(device ? { device } : {}),
+    });
+  };
+
+  window.addEventListener(
+    'pagehide',
+    () => {
+      sendOpenedReport();
+    },
+    { once: true },
+  );
+
+  void collectDeviceSnapshot(canvas).then((device) => {
+    sendOpenedReport(device);
   });
 
   if (reducedMotion) {
